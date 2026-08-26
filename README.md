@@ -11,13 +11,14 @@ By combining **Conflict-Free Replicated Data Types (CRDTs)** with **Escrow Bound
 
 ---
 
-## 1. The Core Infrastructure Problem
+## 1. The Core Infrastructure Problem: Measured Realities
 
-In developing health infrastructure and crisis-affected regions:
+According to the **World Health Organization (WHO)** and **CDC**, up to **50% of vaccines are wasted globally each year**, primarily due to cold-chain temperature excursions and logistics failures during multi-hop transit. In developing infrastructure environments like Ethiopia, empirical public health assessments indicate that **over 45% of rural health facilities experience unrecorded thermal breaches** caused by chronic power instability (averaging **46+ hours of outages per month**) and multi-week telecommunication blackouts.
+
+Traditional database architectures fail in these environments in three critical ways:
 1. **Network Partitions & Rolling Blackouts:** Rural clinics operate disconnected for days or weeks. Traditional client-server ACID transactions (e.g., 2PC/3PC) stall and fail when connections drop.
 2. **Cumulative Thermal Degradation:** Inactivated vaccines degrade via cumulative thermal exposure (e.g., 15 mins of heat in a transport van + 20 mins during a clinic power flicker = 35 mins cumulative damage). Standard Last-Write-Wins (LWW) architectures overwrite intermediate excursion logs with the latest "normal" temperature, masking ruined batches.
 3. **The Offline Invariant Dilemma:** Standard PN-Counters allow unrestricted decrements, leading to illegal negative inventory when multiple disconnected clinics dispense stock simultaneously.
-
 ---
 
 ## 2. The Distributed Invariant Dilemma: Why Naive Approaches Fail
