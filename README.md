@@ -24,7 +24,7 @@ In developing health infrastructure and crisis-affected regions:
 
 In distributed systems evaluation, understanding the exact failure mode of naive designs is more critical than simply presenting a passing test.
 
-```text
+<pre>
 [ NAIVE PN-COUNTER FAILURE: DOUBLE-SPEND ]
 
         [ Central Depot: 100 Vials Initial ]
@@ -42,7 +42,22 @@ In distributed systems evaluation, understanding the exact failure mode of naive
         • Total Seeded (P)    : 100
         • Total Dispensed (N) : 130 (70 + 60)
         • Converged Balance   : -30 Vials
-The Naive PN-Counter Trap (Eventual Consistency without Safety)A standard state-based PN-Counter tracks increments $P$ and decrements $N$ as independent grow-only maps across node IDs. When two disconnected nodes mutate state, the merge operator executes:$$\text{Merge}(S_1, S_2) = \langle \max(P_1, P_2), \; \max(N_1, N_2) \rangle$$Why it fails in physical logistics: A standard PN-Counter is invariant-blind. If a depot seeds 100 doses, Clinic North (operating offline) checks its local view and dispenses 70 doses. Simultaneously, Clinic South (also offline) checks its local view and dispenses 60 doses. Both nodes believe they operated safely within the 100-dose threshold.The Post-Partition Crisis: When the network heals, the join-semilattice merges the state deterministically: total dispensed becomes $70 + 60 = 130$. The counter converges to $-30$. While the PN-Counter mathematically achieved Eventual Consistency (all nodes agree the balance is $-30$), it completely violated the physical safety invariant ($\text{Inventory} \ge 0$), resulting in phantom dispensing and physical supply failure.The Solution: Invariant Partitioning via Escrow Allocation MatricesTo prevent negative balances without sacrificing availability ($AP$), ColdChain-CRDT decomposes the global invariant into localized, non-negative bounds via an Escrow Bounded Counter.Plaintext[ ESCROW MATRIX: LOCAL SAFETY INVARIANT ]
+</pre>
+
+### The Naive PN-Counter Trap (Eventual Consistency without Safety)
+A standard state-based PN-Counter tracks increments $P$ and decrements $N$ as independent grow-only maps across node IDs. When two disconnected nodes mutate state, the merge operator executes:
+$$\text{Merge}(S_1, S_2) = \langle \max(P_1, P_2), \; \max(N_1, N_2) \rangle$$
+
+* **Why it fails in physical logistics:** A standard PN-Counter is **invariant-blind**. If a depot seeds 100 doses, Clinic North (operating offline) checks its local view and dispenses 70 doses. Simultaneously, Clinic South (also offline) checks its local view and dispenses 60 doses. Both nodes believe they operated safely within the 100-dose threshold. 
+* **The Post-Partition Crisis:** When the network heals, the join-semilattice merges the state deterministically: total dispensed becomes $70 + 60 = 130$. The counter converges to $-30$. While the PN-Counter mathematically achieved *Eventual Consistency* (all nodes agree the balance is $-30$), it completely violated the physical safety invariant ($\text{Inventory} \ge 0$), resulting in phantom dispensing and physical supply failure.
+
+---
+
+### The Solution: Invariant Partitioning via Escrow Allocation Matrices
+To prevent negative balances without sacrificing availability ($AP$), `ColdChain-CRDT` decomposes the global invariant into localized, non-negative bounds via an **Escrow Bounded Counter**.
+
+<pre>
+[ ESCROW MATRIX: LOCAL SAFETY INVARIANT ]
 
         [ Central Depot: 100 Vials Initial ]
                        │
@@ -58,7 +73,19 @@ The Naive PN-Counter Trap (Eventual Consistency without Safety)A standard state-
         [ Converged State: 100% PRESERVED ]
         • Seeded: 100 | Dispensed: 100
         • Remaining: 0 Vials (Zero Drift)
-Explicit Rights Transfer: Rights to decrement stock are treated as scarce tokens and must be explicitly transferred through a monotonic allocation matrix $A[i][j]$ (representing quota transferred from node $i$ to node $j$).Local Safety Invariant: Each node $i$ can independently evaluate whether it is safe to dispense $k$ units without consulting the network:$$\text{Available}(i) = \left(\text{Initial}[i] + \sum_{j} A[j][i]\right) - \left(D[i] + \sum_{j} A[i][j]\right) \ge k$$Guaranteed Partition Safety: If Clinic North is granted an escrow quota of 40 doses, its local daemon permits exactly 40 decrements and traps the 41st request with HTTP 403: local quota exhausted. When partitions reconcile, $\sum D \le \sum \text{Initial}$ is mathematically guaranteed across any arbitrary network execution.3. Architectural DesignPlaintext+-----------------------------------+
+</pre>
+
+1. **Explicit Rights Transfer:** Rights to decrement stock are treated as scarce tokens and must be explicitly transferred through a monotonic allocation matrix $A[i][j]$ (representing quota transferred from node $i$ to node $j$).
+2. **Local Safety Invariant:** Each node $i$ can independently evaluate whether it is safe to dispense $k$ units without consulting the network:
+   $$\text{Available}(i) = \left(\text{Initial}[i] + \sum_{j} A[j][i]\right) - \left(D[i] + \sum_{j} A[i][j]\right) \ge k$$
+3. **Guaranteed Partition Safety:** If Clinic North is granted an escrow quota of 40 doses, its local daemon permits exactly 40 decrements and traps the 41st request with `HTTP 403: local quota exhausted`. When partitions reconcile, $\sum D \le \sum \text{Initial}$ is mathematically guaranteed across any arbitrary network execution.
+
+---
+
+## 3. Architectural Design
+
+<pre>
++-----------------------------------+
 |      Central Depot (Node 1)       |
 |  (Seeds 500; grants 200 to Van)   |
 +-----------------------------------+
@@ -83,7 +110,40 @@ Explicit Rights Transfer: Rights to decrement stock are treated as scarce tokens
 |      Central Depot (Node 1)       |
 |  Convergence: Heat=35m (Spoiled)  |
 +-----------------------------------+
-Core Distributed PrimitivesGrow-Only Sets ($\text{G-Set}$): Immutable, monotonic append-only sets storing discrete thermal excursion records $e = \langle \Delta t, T, \text{nodeID} \rangle$. Excursion events can never be rolled back or overwritten.Bounded Escrow Counters: Partitions the global invariant ($\sum \text{Stock} \ge 0$) into localized transfer matrices $A[i][j]$ and local decrement vectors $D[i]$. Each edge node safely enforces local availability limits without cross-network synchronization.Deterministic Join-Semilattice Merge: Implements state-based CRDT semantics satisfying:$$\text{Merge}(S_1, S_2) = \langle E_1 \cup E_2, \; \max(P_1, P_2), \; \max(N_1, N_2), \; \max(A_1, A_2) \rangle$$4. Mathematical Invariant GuaranteesA. Algebraic PropertiesFor any batch state $S \in \mathcal{S}$ and merge operator $\sqcup$:Commutativity: $S_1 \sqcup S_2 = S_2 \sqcup S_1$ (Arrival order of data packets is irrelevant).Associativity: $(S_1 \sqcup S_2) \sqcup S_3 = S_1 \sqcup (S_2 \sqcup S_3)$ (Topology and multi-hop routing paths do not alter results).Idempotence: $S_1 \sqcup S_1 = S_1$ (Duplicate packet deliveries or retries cause zero state drift).B. Thermal Spoilage InvariantA batch is deterministically marked spoiled if the cumulative exposure above critical temperature $T_{\text{crit}}$ exceeds threshold $L$:$$\sum_{e \in E} \text{Duration}(e) \cdot \mathbb{I}(\text{Temp}(e) \ge T_{\text{crit}}) \ge L \implies \text{IsSpoiled} = \text{true}$$C. Local Quota Safety InvariantNode $i$ is permitted to dispense $k$ vials if and only if:$$\text{Available}(i) = \left(\text{Initial}[i] + \sum_{j} A[j][i]\right) - \left(D[i] + \sum_{j} A[i][j]\right) \ge k$$5. Repository StructurePlaintextColdChain-CRDT/
+</pre>
+
+### Core Distributed Primitives
+
+* **Grow-Only Sets ($\text{G-Set}$):** Immutable, monotonic append-only sets storing discrete thermal excursion records $e = \langle \Delta t, T, \text{nodeID} \rangle$. Excursion events can never be rolled back or overwritten.
+* **Bounded Escrow Counters:** Partitions the global invariant ($\sum \text{Stock} \ge 0$) into localized transfer matrices $A[i][j]$ and local decrement vectors $D[i]$. Each edge node safely enforces local availability limits without cross-network synchronization.
+* **Deterministic Join-Semilattice Merge:** Implements state-based CRDT semantics satisfying:
+  $$\text{Merge}(S_1, S_2) = \langle E_1 \cup E_2, \; \max(P_1, P_2), \; \max(N_1, N_2), \; \max(A_1, A_2) \rangle$$
+
+---
+
+## 4. Mathematical Invariant Guarantees
+
+### A. Algebraic Properties
+For any batch state $S \in \mathcal{S}$ and merge operator $\sqcup$:
+1. **Commutativity:** $S_1 \sqcup S_2 = S_2 \sqcup S_1$ (Arrival order of data packets is irrelevant).
+2. **Associativity:** $(S_1 \sqcup S_2) \sqcup S_3 = S_1 \sqcup (S_2 \sqcup S_3)$ (Topology and multi-hop routing paths do not alter results).
+3. **Idempotence:** $S_1 \sqcup S_1 = S_1$ (Duplicate packet deliveries or retries cause zero state drift).
+
+### B. Thermal Spoilage Invariant
+A batch is deterministically marked spoiled if the cumulative exposure above critical temperature $T_{\text{crit}}$ exceeds threshold $L$:
+
+$$\sum_{e \in E} \text{Duration}(e) \cdot \mathbb{I}(\text{Temp}(e) \ge T_{\text{crit}}) \ge L \implies \text{IsSpoiled} = \text{true}$$
+
+### C. Local Quota Safety Invariant
+Node $i$ is permitted to dispense $k$ vials if and only if:
+$$\text{Available}(i) = \left(\text{Initial}[i] + \sum_{j} A[j][i]\right) - \left(D[i] + \sum_{j} A[i][j]\right) \ge k$$
+
+---
+
+## 5. Repository Structure
+
+<pre>
+ColdChain-CRDT/
 ├── cmd/
 │   ├── node/              # Standalone edge daemon entrypoint
 │   │   └── main.go
@@ -103,9 +163,38 @@ Core Distributed PrimitivesGrow-Only Sets ($\text{G-Set}$): Immutable, monotonic
 ├── SPEC.md                # Formal technical specification & paper
 ├── go.mod
 └── README.md
-6. Quick Start & VerificationPrerequisitesGo 1.22+GNU make (optional, for CLI shortcuts)Run Mathematical ProofsRun formal property tests verifying commutativity, idempotence, and bounded quota enforcement:Bashmake test
-# or: go test -v -timeout 5s ./pkg/crdt/...
-Run Multi-Hop Chaos SimulationExecute the 4-node store-carry-forward testbed:Bashmake simulate
-# or: go run ./cmd/simulator/main.go
-8. License
-This project is licensed under the MIT License - see the LICENSE file for details.
+</pre>
+
+---
+
+## 6. Quick Start & Verification
+
+### Prerequisites
+* [Go 1.22+](https://go.dev/dl/)
+* GNU `make` (optional, for CLI shortcuts)
+
+### Run Mathematical Proofs
+Run formal property tests verifying commutativity, idempotence, and bounded quota enforcement:
+```bash
+make test
+```
+
+### Run Multi-Hop Chaos Simulation
+Execute the 4-node store-carry-forward testbed:
+```bash
+make simulate
+```
+
+---
+
+## 7. Author & Academic Context
+
+* **Author:** Yohannes Haile Kidanu
+* **Profile:** Cisco Certified Network Associate (CCNA), B.Sc. Information Technology (Mekelle University - MIT, CGPA 3.57/4.00, IELTS 7.5).
+* **Research Focus:** Fault-Tolerant Distributed Systems, Local-First Data Replication, and Delay-Tolerant Networking for Resource-Constrained Environments.
+
+---
+
+## 8. License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
