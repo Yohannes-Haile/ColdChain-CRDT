@@ -187,11 +187,13 @@ make simulate
 
 ---
 
-## 7. Author & Academic Context
+## 7. Author
 
-* **Author:** Yohannes Haile Kidanu
-* **Profile:** Cisco Certified Network Associate (CCNA), B.Sc. Information Technology (Mekelle University - MIT, CGPA 3.57/4.00, IELTS 7.5).
-* **Research Focus:** Fault-Tolerant Distributed Systems, Local-First Data Replication, and Delay-Tolerant Networking for Resource-Constrained Environments.
+Built by Yohannes Haile Kidanu — [GitHub](https://github.com/Yohannes-Haile) · [LinkedIn](https://www.linkedin.com/in/yohannes-haile-252247132/?lipi=urn%3Ali%3Apage%3Ad_flagship3_profile_view_base_contact_details%3Bh%2BVNIhynQfi8jJe1XRCnpg%3D%3D)
+
+Grew up in Tigray during a period of prolonged infrastructure collapse, 
+which is the direct motivation behind this project's focus on systems 
+that stay correct through extended network partitions.
 
 ---
 
